@@ -18,7 +18,10 @@ import {
   CheckCircle2,
   AlertCircle,
   Link2,
+  Image as ImageIcon,
+  ExternalLink,
 } from 'lucide-react';
+import { isValidHttpUrl } from '@/modules/finance/domain/validation';
 import { Button, Badge } from '@/components/admin/ui';
 import { TransactionDTO, ReceiptAttachment as ReceiptAttachmentType } from '@/modules/finance/domain/types';
 import { formatCurrency } from '@/lib/format/currency';
@@ -270,6 +273,47 @@ export function TransactionDetailModal({
               <p className="text-sm text-admin-foreground p-3 rounded-lg border border-admin-border bg-admin-surface">
                 {transaction.description}
               </p>
+            </div>
+          )}
+
+          {/* External Image Reference */}
+          {(transaction.image_name || transaction.image_url) && (
+            <div className="space-y-2">
+              <h3 className="text-xs font-bold text-admin-muted uppercase tracking-wider flex items-center gap-1.5">
+                <ImageIcon className="w-3.5 h-3.5" />
+                Image Reference
+              </h3>
+              <div className="p-3 rounded-lg border border-admin-border bg-admin-surface space-y-1.5 text-xs">
+                {transaction.image_name && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-admin-muted">Image Name</span>
+                    <span className="font-mono font-medium text-admin-foreground break-all">
+                      {transaction.image_name}
+                    </span>
+                  </div>
+                )}
+                {transaction.image_url && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-admin-muted shrink-0">Image URL</span>
+                    {isValidHttpUrl(transaction.image_url) ? (
+                      <a
+                        href={transaction.image_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[#008F83] hover:underline truncate max-w-[340px]"
+                        title={transaction.image_url}
+                      >
+                        <span className="truncate">{transaction.image_url}</span>
+                        <ExternalLink className="w-3 h-3 shrink-0" />
+                      </a>
+                    ) : (
+                      <span className="text-admin-muted truncate max-w-[340px]">
+                        {transaction.image_url}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 

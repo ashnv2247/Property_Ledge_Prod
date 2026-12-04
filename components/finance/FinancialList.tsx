@@ -75,12 +75,14 @@ const MultiAllocationModal = dynamic(
   () => import('./MultiAllocationModal').then((mod) => mod.MultiAllocationModal),
   { ssr: false }
 );
-const BulkExpenseUploadModal = dynamic(
-  () => import('./BulkExpenseUploadModal').then((mod) => mod.BulkExpenseUploadModal),
+const BulkTransactionUploadModal = dynamic(
+  () => import('./BulkTransactionUploadModal').then((mod) => mod.BulkTransactionUploadModal),
   { ssr: false }
 );
 import { isIncome, isExpense } from '@/modules/finance/domain/calculations';
 import { cn } from '@/lib/utils';
+import { useCanAny } from '@/lib/auth/client-permissions';
+import { isValidHttpUrl } from '@/modules/finance/domain/validation';
 
 interface FinancialListProps {
   initialData?: FinancialPageData;
@@ -90,6 +92,7 @@ export function FinancialList({ initialData }: FinancialListProps = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
+  const canManageFinance = useCanAny('payment.create', 'expense.create', 'financial.manage', 'financial.create');
   const { selectedProperty, availableProperties } = usePropertyContext();
   const activeWorkspaceId = useWorkspaceStore((s) => s.activeWorkspaceId);
 
@@ -418,6 +421,39 @@ export function FinancialList({ initialData }: FinancialListProps = {}) {
               {formatCurrency(val)}
             </span>
           );
+        },
+      },
+      {
+        field: 'image_name',
+        headerName: 'IMAGE NAME',
+        hide: true,
+        width: 170,
+        valueGetter: (p) => p.data?.image_name || '—',
+      },
+      {
+        field: 'image_url',
+        headerName: 'IMAGE URL',
+        hide: true,
+        width: 210,
+        valueGetter: (p) => p.data?.image_url || '—',
+        cellRenderer: (params: any) => {
+          const url = params.data?.image_url;
+          if (!url) return <span className="text-admin-muted text-xs">—</span>;
+          if (isValidHttpUrl(url)) {
+            return (
+              <a
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className="text-xs text-[#008F83] hover:underline truncate block"
+                title={url}
+              >
+                {url}
+              </a>
+            );
+          }
+          return <span className="text-xs text-admin-muted truncate block">{url}</span>;
         },
       },
       {
@@ -798,25 +834,29 @@ export function FinancialList({ initialData }: FinancialListProps = {}) {
             {isExporting ? 'Exporting…' : 'Export CSV'}
           </Button>
 
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setIsBulkUploadOpen(true)}
-            className="text-xs font-medium"
-            leftIcon={<FolderUp className="w-3.5 h-3.5 text-admin-muted" />}
-          >
-            Bulk Upload
-          </Button>
+          {canManageFinance && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setIsBulkUploadOpen(true)}
+              className="text-xs font-medium"
+              leftIcon={<FolderUp className="w-3.5 h-3.5 text-admin-muted" />}
+            >
+              Bulk Upload
+            </Button>
+          )}
 
           {/* Primary Action Button */}
-          <Button
-            size="sm"
-            onClick={() => setIsTypeSelectOpen(true)}
-            className="text-xs font-semibold"
-            leftIcon={<Plus className="w-3.5 h-3.5" />}
-          >
-            Record Transaction
-          </Button>
+          {canManageFinance && (
+            <Button
+              size="sm"
+              onClick={() => setIsTypeSelectOpen(true)}
+              className="text-xs font-semibold"
+              leftIcon={<Plus className="w-3.5 h-3.5" />}
+            >
+              Record Transaction
+            </Button>
+          )}
         </div>
       }
       summary={
@@ -1283,8 +1323,8 @@ export function FinancialList({ initialData }: FinancialListProps = {}) {
         defaultPropertyId={activePropertyId || ''}
       />
 
-      {/* Bulk Expense Folder Upload Modal */}
-      <BulkExpenseUploadModal
+      {/* Bulk Transaction Upload Modal */}
+      <BulkTransactionUploadModal
         isOpen={isBulkUploadOpen}
         onClose={() => setIsBulkUploadOpen(false)}
         onSuccess={loadData}

@@ -68,7 +68,7 @@ export async function fetchFormDropdownOptionsAction() {
       // Properties in workspace
       supabase
         .from('properties')
-        .select('id, name, address_line_1, suburb, state, postal_code, gst_enabled')
+        .select('id, property_id, name, address_line_1, suburb, state, postal_code, gst_enabled')
         .eq('workspace_id', context.workspaceId)
         .order('name', { ascending: true }),
 
@@ -305,6 +305,31 @@ export async function exportLedgerCsvAction(
   const filename = `financial-ledger-${dateStr}.csv`;
 
   return { filename, content };
+}
+
+/**
+ * Bulk import validated transactions from spreadsheet upload
+ */
+export async function bulkImportTransactionsAction(
+  rows: financeService.BulkImportTransactionRowInput[]
+): Promise<financeService.BulkTransactionImportResult> {
+  try {
+    const { user, context } = await getAuthContext();
+    const result = await financeService.bulkImportTransactions(rows, context.workspaceId, user.id);
+    if (result.importedCount > 0) {
+      revalidateFinancialPaths();
+    }
+    return result;
+  } catch (err: any) {
+    console.error('Failed to bulk import transactions:', err);
+    return {
+      success: false,
+      importedCount: 0,
+      skippedCount: rows?.length || 0,
+      errors: [],
+      error: err?.message || 'Failed to import transactions.',
+    };
+  }
 }
 
 /**

@@ -87,6 +87,8 @@ export function generateFinanceCsv(
     'Reference',
     'Tenant',
     'Lease',
+    'Image Name',
+    'Image URL',
   ];
   rows.push(headers.map(sanitizeCsvCell).join(','));
 
@@ -111,6 +113,8 @@ export function generateFinanceCsv(
       tx.reference || '',
       tenantName,
       tx.lease?.id ? `Lease #${tx.lease.id.substring(0, 8)}` : '',
+      tx.image_name || '',
+      tx.image_url || '',
     ];
     rows.push(row.map(sanitizeCsvCell).join(','));
   }

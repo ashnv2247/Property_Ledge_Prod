@@ -108,6 +108,8 @@ export async function getTransactions(
       gst_inclusive,
       gst_amount,
       tax_classification_id,
+      image_name,
+      image_url,
       category:categories(
         id,
         transaction_type,
@@ -172,6 +174,66 @@ export async function getTransactions(
 
   const { data, error } = await query;
   if (error) {
+    // Graceful fallback if image_name/image_url migration has not yet been applied
+    if (error.code === '42703' || error.message?.includes('image_name') || error.message?.includes('image_url')) {
+      let fallbackQuery = supabase
+        .from('transactions')
+        .select(`
+          id,
+          amount,
+          transaction_type,
+          transaction_category_id,
+          transaction_date,
+          payment_method,
+          description,
+          reference,
+          vendor_name,
+          notes,
+          status,
+          tenant_id,
+          lease_id,
+          invoice_id,
+          property_id,
+          workspace_id,
+          created_by,
+          created_at,
+          updated_at,
+          gst_inclusive,
+          gst_amount,
+          tax_classification_id,
+          category:categories(id, transaction_type, name, description, is_active, category_group_id, created_at, updated_at),
+          tax_classification:tax_classifications(id, name, bas_code, description, is_active),
+          property:properties(id, name, address_line_1, city, state, gst_enabled),
+          tenant:tenants(id, first_name, last_name, email),
+          lease:leases(id, start_date, end_date, rent_amount, status),
+          invoice:invoices(id, invoice_number, total_amount)
+        `)
+        .order('transaction_date', { ascending: false })
+        .order('created_at', { ascending: false });
+      if (filters.workspace_id) fallbackQuery = fallbackQuery.eq('workspace_id', filters.workspace_id);
+      if (filters.property_id) fallbackQuery = fallbackQuery.eq('property_id', filters.property_id);
+      if (filters.transaction_type && filters.transaction_type !== 'all') fallbackQuery = fallbackQuery.eq('transaction_type', filters.transaction_type);
+      if (filters.transaction_category_id) fallbackQuery = fallbackQuery.eq('transaction_category_id', filters.transaction_category_id);
+      if (filters.status && filters.status !== 'all') fallbackQuery = fallbackQuery.eq('status', filters.status);
+      if (filters.payment_method) fallbackQuery = fallbackQuery.eq('payment_method', filters.payment_method);
+      if (filters.tenant_id) fallbackQuery = fallbackQuery.eq('tenant_id', filters.tenant_id);
+      if (filters.lease_id) fallbackQuery = fallbackQuery.eq('lease_id', filters.lease_id);
+      if (filters.invoice_id) fallbackQuery = fallbackQuery.eq('invoice_id', filters.invoice_id);
+      if (filters.start_date) fallbackQuery = fallbackQuery.gte('transaction_date', filters.start_date);
+      if (filters.end_date) fallbackQuery = fallbackQuery.lte('transaction_date', filters.end_date);
+      if (filters.search_query && filters.search_query.trim()) {
+        const q = filters.search_query.trim();
+        fallbackQuery = fallbackQuery.or(`description.ilike.%${q}%,reference.ilike.%${q}%,vendor_name.ilike.%${q}%`);
+      }
+      if (filters.offset) fallbackQuery = fallbackQuery.range(filters.offset, filters.offset + (filters.limit || 100) - 1);
+      else fallbackQuery = fallbackQuery.limit(filters.limit || 100);
+
+      const fb = await fallbackQuery;
+      if (fb.error) throw new Error(`Failed to fetch transactions: ${fb.error.message}`);
+      const fbResult = (fb.data || []) as unknown as TransactionDTO[];
+      if (cacheKey) requestCache.set(cacheKey, fbResult, 30_000);
+      return fbResult;
+    }
     console.error('Error fetching transactions:', error);
     throw new Error(`Failed to fetch transactions: ${error.message}`);
   }
@@ -214,6 +276,8 @@ export async function getTransactionById(id: string): Promise<TransactionDTO | n
       gst_inclusive,
       gst_amount,
       tax_classification_id,
+      image_name,
+      image_url,
       category:categories(
         id,
         transaction_type,
@@ -235,6 +299,29 @@ export async function getTransactionById(id: string): Promise<TransactionDTO | n
 
   if (error) {
     if (error.code === 'PGRST116') return null;
+    if (error.code === '42703' || error.message?.includes('image_name') || error.message?.includes('image_url')) {
+      const fb = await supabase
+        .from('transactions')
+        .select(`
+          id, amount, transaction_type, transaction_category_id, transaction_date,
+          payment_method, description, reference, vendor_name, notes, status,
+          tenant_id, lease_id, invoice_id, property_id, workspace_id, created_by,
+          created_at, updated_at, gst_inclusive, gst_amount, tax_classification_id,
+          category:categories(id, transaction_type, name, description, is_active, category_group_id, created_at, updated_at),
+          tax_classification:tax_classifications(id, name, bas_code, description, is_active),
+          property:properties(id, name, address_line_1, city, state, gst_enabled),
+          tenant:tenants(id, first_name, last_name, email),
+          lease:leases(id, start_date, end_date, rent_amount, status),
+          invoice:invoices(id, invoice_number, total_amount)
+        `)
+        .eq('id', id)
+        .single();
+      if (fb.error) {
+        if (fb.error.code === 'PGRST116') return null;
+        throw new Error(`Failed to get transaction: ${fb.error.message}`);
+      }
+      return fb.data as unknown as TransactionDTO;
+    }
     throw new Error(`Failed to get transaction: ${error.message}`);
   }
 
@@ -334,6 +421,8 @@ export async function createTransaction(
     receipt_file_size: validated.receipt_file_size || null,
     receipt_mime_type: validated.receipt_mime_type || null,
     receipt_uploaded_at: validated.receipt_uploaded_at || null,
+    ...(validated.image_name ? { image_name: validated.image_name } : {}),
+    ...(validated.image_url ? { image_url: validated.image_url } : {}),
   };
 
   const { data: insertData, error } = await supabase
@@ -491,6 +580,12 @@ export async function updateTransaction(
   if (validated.receipt_file_size !== undefined) updatePayload.receipt_file_size = validated.receipt_file_size;
   if (validated.receipt_mime_type !== undefined) updatePayload.receipt_mime_type = validated.receipt_mime_type;
   if (validated.receipt_uploaded_at !== undefined) updatePayload.receipt_uploaded_at = validated.receipt_uploaded_at;
+  if (validated.image_name !== undefined && (validated.image_name !== null || current.image_name !== undefined)) {
+    updatePayload.image_name = validated.image_name;
+  }
+  if (validated.image_url !== undefined && (validated.image_url !== null || current.image_url !== undefined)) {
+    updatePayload.image_url = validated.image_url;
+  }
 
   const { error } = await supabase
     .from('transactions')
@@ -629,11 +724,17 @@ export function generateLedgerCsv(entries: LedgerEntryDTO[]): string {
     'DEBIT ($)',
     'CREDIT ($)',
     'BALANCE ($)',
+    'IMAGE NAME',
+    'IMAGE URL',
   ];
 
   const escapeCsv = (val: string | number | null | undefined): string => {
     if (val === null || val === undefined) return '';
-    const str = String(val).replace(/"/g, '""');
+    let str = String(val);
+    if (/^[=+\-@\t\r]/.test(str)) {
+      str = `'${str}`;
+    }
+    str = str.replace(/"/g, '""');
     return `"${str}"`;
   };
 
@@ -657,6 +758,8 @@ export function generateLedgerCsv(entries: LedgerEntryDTO[]): string {
       escapeCsv(isExp && e.money_out > 0 ? e.money_out.toFixed(2) : ''),
       escapeCsv(isInc && e.money_in > 0 ? e.money_in.toFixed(2) : ''),
       escapeCsv(e.running_balance.toFixed(2)),
+      escapeCsv(tx?.image_name || ''),
+      escapeCsv(tx?.image_url || ''),
     ];
   });
 
@@ -767,5 +870,245 @@ export async function createBatchAutoAllocatedTransactions(
   }
 
   return (data || []) as TransactionDTO[];
+}
+
+export interface BulkImportTransactionRowInput {
+  rowNumber: number;
+  transaction_date: string;
+  transaction_type: TransactionType;
+  property_id: string;
+  transaction_category_id: string;
+  amount: number;
+  description?: string | null;
+  payment_method?: string | null;
+  status?: string | null;
+  reference?: string | null;
+  vendor_name?: string | null;
+  notes?: string | null;
+  image_name?: string | null;
+  image_url?: string | null;
+}
+
+export interface BulkTransactionImportResult {
+  success: boolean;
+  importedCount: number;
+  skippedCount: number;
+  errors: Array<{ rowNumber: number; message: string }>;
+  error?: string;
+}
+
+/**
+ * Bulk import validated transactions with server-side validation,
+ * property-level RBAC permission checks, and RLS-enforced batch insertion.
+ */
+export async function bulkImportTransactions(
+  rows: BulkImportTransactionRowInput[],
+  workspaceId: string,
+  userId: string
+): Promise<BulkTransactionImportResult> {
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return {
+      success: false,
+      importedCount: 0,
+      skippedCount: 0,
+      errors: [],
+      error: 'No valid transactions were provided for import.',
+    };
+  }
+
+  if (rows.length > 1000) {
+    return {
+      success: false,
+      importedCount: 0,
+      skippedCount: rows.length,
+      errors: [],
+      error: 'Import exceeds the maximum limit of 1,000 transactions per batch.',
+    };
+  }
+
+  const supabase = await createClient();
+
+  // 1. Collect unique property IDs and verify workspace ownership + financial.manage permission
+  const uniquePropertyIds = Array.from(new Set(rows.map((r) => r.property_id).filter(Boolean)));
+  const { data: workspaceProps, error: propsErr } = await supabase
+    .from('properties')
+    .select('id, workspace_id')
+    .in('id', uniquePropertyIds)
+    .eq('workspace_id', workspaceId);
+
+  if (propsErr) {
+    throw new Error(`Failed to verify properties: ${propsErr.message}`);
+  }
+
+  const accessiblePropIds = new Set(((workspaceProps || []) as Array<{ id: string }>).map((p) => p.id));
+  const permittedPropIds = new Set<string>();
+
+  for (const propId of uniquePropertyIds) {
+    if (!accessiblePropIds.has(propId)) continue;
+    const { data: hasPerm, error: permErr } = await supabase.rpc(
+      'has_property_permission' as never,
+      { p_property_id: propId, p_permission: 'financial.manage' } as never
+    );
+    if (!permErr && hasPerm) {
+      permittedPropIds.add(propId);
+    }
+  }
+
+  // 2. Load active categories for server-side type consistency validation
+  const categories = await getCategories();
+  const categoryMap = new Map<string, CategoryDTO>();
+  for (const c of categories) {
+    categoryMap.set(c.id, c);
+  }
+
+  // 3. Validate each row server-side
+  const validPayloads: Array<{ rowNumber: number; payload: Record<string, unknown> }> = [];
+  const rowErrors: Array<{ rowNumber: number; message: string }> = [];
+
+  for (const row of rows) {
+    if (!permittedPropIds.has(row.property_id)) {
+      rowErrors.push({
+        rowNumber: row.rowNumber,
+        message: 'You do not have permission to create transactions for this property.',
+      });
+      continue;
+    }
+
+    const cat = categoryMap.get(row.transaction_category_id);
+    if (!cat || !cat.is_active) {
+      rowErrors.push({ rowNumber: row.rowNumber, message: 'Category not found or inactive.' });
+      continue;
+    }
+    if (cat.transaction_type !== row.transaction_type) {
+      rowErrors.push({
+        rowNumber: row.rowNumber,
+        message: `Category "${cat.name}" does not match transaction type "${row.transaction_type}".`,
+      });
+      continue;
+    }
+
+    const parsed = createTransactionSchema.safeParse({
+      amount: Number(row.amount),
+      transaction_type: row.transaction_type,
+      transaction_category_id: row.transaction_category_id,
+      transaction_date: row.transaction_date,
+      property_id: row.property_id,
+      workspace_id: workspaceId,
+      payment_method: row.payment_method || 'bank_transfer',
+      status: row.status || 'completed',
+      description: row.description || null,
+      reference: row.reference || null,
+      vendor_name: row.vendor_name || null,
+      notes: row.notes || null,
+      image_name: row.image_name || null,
+      image_url: row.image_url || null,
+    });
+
+    if (!parsed.success) {
+      const msg = parsed.error.errors.map((e) => e.message).join('; ');
+      rowErrors.push({ rowNumber: row.rowNumber, message: msg });
+      continue;
+    }
+
+    const v = parsed.data;
+    const payload: Record<string, unknown> = {
+      amount: v.amount,
+      transaction_type: v.transaction_type,
+      transaction_category_id: v.transaction_category_id,
+      transaction_date: v.transaction_date,
+      property_id: v.property_id,
+      workspace_id: workspaceId,
+      payment_method: v.payment_method || null,
+      description: v.description || null,
+      reference: v.reference || null,
+      vendor_name: v.vendor_name || null,
+      notes: v.notes || null,
+      status: v.status || 'completed',
+      created_by: userId,
+    };
+
+    if (v.image_name) payload.image_name = v.image_name;
+    if (v.image_url) payload.image_url = v.image_url;
+
+    validPayloads.push({ rowNumber: row.rowNumber, payload });
+  }
+
+  if (validPayloads.length === 0) {
+    return {
+      success: false,
+      importedCount: 0,
+      skippedCount: rowErrors.length,
+      errors: rowErrors,
+      error: rowErrors[0]?.message || 'No valid transactions could be imported.',
+    };
+  }
+
+  // 4. Batch insert in chunks of 100 using user's authenticated client (RLS enforced)
+  const CHUNK_SIZE = 100;
+  let importedCount = 0;
+
+  for (let i = 0; i < validPayloads.length; i += CHUNK_SIZE) {
+    const chunk = validPayloads.slice(i, i + CHUNK_SIZE);
+    const { data: inserted, error: insertErr } = await supabase
+      .from('transactions')
+      .insert(chunk.map((c) => c.payload) as never)
+      .select('id');
+
+    if (insertErr) {
+      const isMissingCol =
+        insertErr.code === '42703' ||
+        insertErr.code === 'PGRST204' ||
+        insertErr.message?.includes('image_name') ||
+        insertErr.message?.includes('image_url');
+
+      if (isMissingCol) {
+        return {
+          success: false,
+          importedCount,
+          skippedCount: rows.length - importedCount,
+          errors: rowErrors,
+          error:
+            'Database migration required: please run 20261204000000_transaction_image_fields.sql in Supabase to store Image Name and Image URL.',
+        };
+      }
+
+      return {
+        success: false,
+        importedCount,
+        skippedCount: rows.length - importedCount,
+        errors: rowErrors,
+        error: `Database error during import: ${insertErr.message}`,
+      };
+    }
+
+    importedCount += (inserted || []).length;
+  }
+
+  // 5. Audit log
+  try {
+    const adminClient = await createAdminClient();
+    await adminClient.from('activity_logs').insert({
+      workspace_id: workspaceId,
+      property_id: uniquePropertyIds.length === 1 ? uniquePropertyIds[0] : null,
+      actor_id: userId,
+      action: 'transactions_bulk_imported',
+      entity_type: 'transaction',
+      metadata: {
+        importedCount,
+        skippedCount: rowErrors.length,
+      },
+    } as never);
+  } catch (logErr) {
+    console.warn('Could not write bulk import activity log:', logErr);
+  }
+
+  serverCache.invalidateWorkspace(workspaceId);
+
+  return {
+    success: true,
+    importedCount,
+    skippedCount: rowErrors.length,
+    errors: rowErrors,
+  };
 }
 

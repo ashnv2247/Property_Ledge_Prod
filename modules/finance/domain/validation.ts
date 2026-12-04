@@ -34,6 +34,37 @@ export const paymentMethodSchema = z.enum([
 const emptyToNull = (val: unknown) => (val === '' || val === undefined ? null : val);
 const emptyToUndefined = (val: unknown) => (val === '' ? undefined : val);
 
+export function isValidHttpUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export const imageNameSchema = z.preprocess(
+  emptyToNull,
+  z
+    .string()
+    .trim()
+    .max(255, 'Image name cannot exceed 255 characters')
+    .refine((val) => !/[\r\n\0]/.test(val), 'Image name contains invalid characters')
+    .nullable()
+    .optional()
+);
+
+export const imageUrlSchema = z.preprocess(
+  emptyToNull,
+  z
+    .string()
+    .trim()
+    .max(2048, 'Image URL cannot exceed 2048 characters')
+    .refine((val) => isValidHttpUrl(val), 'Image URL must be a valid http:// or https:// URL')
+    .nullable()
+    .optional()
+);
+
 export const createTransactionSchema = z.object({
   amount: z
     .number({ invalid_type_error: 'Amount is required and must be a number' })
@@ -68,6 +99,10 @@ export const createTransactionSchema = z.object({
   receipt_file_size: z.preprocess(emptyToNull, z.number().nullable().optional()),
   receipt_mime_type: z.preprocess(emptyToNull, z.string().nullable().optional()),
   receipt_uploaded_at: z.preprocess(emptyToNull, z.string().nullable().optional()),
+
+  // External Image Reference Fields
+  image_name: imageNameSchema,
+  image_url: imageUrlSchema,
 });
 
 export const updateTransactionSchema = createTransactionSchema.partial();

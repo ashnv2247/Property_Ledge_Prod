@@ -32,6 +32,7 @@ import {
   ReceiptAttachment as ReceiptAttachmentType,
 } from '@/modules/finance/domain/types';
 import { calculateAutoAllocation, ActiveLeaseForAllocation } from '@/modules/finance/domain/auto-allocate';
+import { isValidHttpUrl } from '@/modules/finance/domain/validation';
 import { formatCurrency } from '@/lib/format/currency';
 import {
   createTransactionAction,
@@ -106,6 +107,10 @@ export function TransactionModal({
   const [selectedReceiptFile, setSelectedReceiptFile] = useState<File | null>(null);
   const [existingReceipt, setExistingReceipt] = useState<ReceiptAttachmentType | null>(null);
 
+  // External Image Reference Fields
+  const [imageName, setImageName] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
+
   // Fast single-roundtrip sync on open
   useEffect(() => {
     if (!isOpen) return;
@@ -176,6 +181,8 @@ export function TransactionModal({
           setExistingReceipt(null);
         }
         setSelectedReceiptFile(null);
+        setImageName(transactionToEdit.image_name || '');
+        setImageUrl(transactionToEdit.image_url || '');
       } else {
         setTransactionType(defaultType);
         setAmount('');
@@ -198,6 +205,8 @@ export function TransactionModal({
         setIsTaxSectionExpanded(false);
         setExistingReceipt(null);
         setSelectedReceiptFile(null);
+        setImageName('');
+        setImageUrl('');
       }
       setFormErrors({});
     } else {
@@ -327,6 +336,10 @@ export function TransactionModal({
       errors.autoAllocate = 'No active leases found for auto-allocation';
     }
 
+    if (imageUrl.trim() && !isValidHttpUrl(imageUrl.trim())) {
+      errors.imageUrl = 'Image URL must be a valid http:// or https:// URL';
+    }
+
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
   };
@@ -397,6 +410,8 @@ export function TransactionModal({
           gst_inclusive: isGstEnabledOnProperty ? gstInclusive : false,
           gst_amount: isGstEnabledOnProperty && gstAmount ? parseFloat(gstAmount) : 0,
           tax_classification_id: taxClassificationId || null,
+          image_name: imageName.trim() || null,
+          image_url: imageUrl.trim() || null,
         };
 
         const res = await updateTransactionAction(transactionToEdit.id, updateInput);
@@ -431,6 +446,8 @@ export function TransactionModal({
           gst_inclusive: isGstEnabledOnProperty ? gstInclusive : false,
           gst_amount: isGstEnabledOnProperty && gstAmount ? parseFloat(gstAmount) : 0,
           tax_classification_id: taxClassificationId || null,
+          image_name: imageName.trim() || null,
+          image_url: imageUrl.trim() || null,
         };
 
         const res = await createTransactionAction(createInput);
@@ -975,6 +992,27 @@ export function TransactionModal({
                   </div>
                 </div>
               )
+            )}
+
+            {/* External Image Reference Fields */}
+            {!isAutoAllocateMode && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Input
+                  label="Image Name (Optional)"
+                  placeholder="e.g. receipt_001.jpg"
+                  value={imageName}
+                  onChange={(e) => setImageName(e.target.value)}
+                  className="bg-white dark:bg-slate-800 text-xs"
+                />
+                <Input
+                  label="Image URL (Optional)"
+                  placeholder="https://example.com/receipt.jpg"
+                  value={imageUrl}
+                  onChange={(e) => setImageUrl(e.target.value)}
+                  error={formErrors.imageUrl}
+                  className="bg-white dark:bg-slate-800 text-xs"
+                />
+              </div>
             )}
 
             {/* Internal Notes */}

@@ -1553,6 +1553,8 @@ export interface Database {
           created_by: string | null
           created_at: string
           updated_at: string
+          image_name: string | null
+          image_url: string | null
         }
         Insert: {
           id?: string
@@ -1574,6 +1576,8 @@ export interface Database {
           created_by?: string | null
           created_at?: string
           updated_at?: string
+          image_name?: string | null
+          image_url?: string | null
         }
         Update: {
           id?: string
@@ -1595,6 +1599,8 @@ export interface Database {
           created_by?: string | null
           created_at?: string
           updated_at?: string
+          image_name?: string | null
+          image_url?: string | null
         }
       }
       expected_payment_schedule: {

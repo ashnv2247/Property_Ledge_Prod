@@ -92,6 +92,10 @@ export interface TransactionDTO {
   receipt_mime_type?: string | null;
   receipt_uploaded_at?: string | null;
 
+  // External Image Reference Fields (e.g. Bulk Import / Muse)
+  image_name?: string | null;
+  image_url?: string | null;
+
   // Populated relations
   category?: CategoryDTO | null;
   tax_classification?: TaxClassificationDTO | null;
@@ -198,6 +202,10 @@ export interface CreateTransactionInput {
   receipt_file_size?: number | null;
   receipt_mime_type?: string | null;
   receipt_uploaded_at?: string | null;
+
+  // External Image Reference Fields
+  image_name?: string | null;
+  image_url?: string | null;
 }
 
 export interface UpdateTransactionInput {
@@ -228,6 +236,10 @@ export interface UpdateTransactionInput {
   receipt_file_size?: number | null;
   receipt_mime_type?: string | null;
   receipt_uploaded_at?: string | null;
+
+  // External Image Reference Fields
+  image_name?: string | null;
+  image_url?: string | null;
 }
 
 export interface TransactionFilterParams {
