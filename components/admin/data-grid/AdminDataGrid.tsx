@@ -1,5 +1,5 @@
 import { shouldPersistColumnEvent } from '@/lib/grid/persistence';
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { Component, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { Trash2 } from 'lucide-react';
 import { Button } from '@/components/admin/ui';
@@ -614,39 +614,41 @@ export function AdminDataGrid<TData = any>({
                 <AdminDataGridLoading overlay={false} />
               </div>
             )}
-            <AgGridReact<TData>
-              rowData={rowData || []}
-              columnDefs={effectiveColDefs}
-              defaultColDef={defaultGridColDef}
-              gridOptions={mergedGridOptions}
-              rowHeight={rowHeight}
-              components={components}
-              pagination={!disablePagination}
-              paginationAutoPageSize={false}
-              paginationPageSize={effectivePageSize || defaultPageSize || 25}
-              paginationPageSizeSelector={[10, 20, 25, 50, 100]}
-              suppressPaginationPanel={true}
-              selectionColumnDef={effectiveSelectionColumnDef}
-              onGridReady={onGridReady}
-              onPaginationChanged={onPaginationChanged}
-              onSelectionChanged={onSelectionChanged}
-              onFilterChanged={onFilterChanged}
-              onSortChanged={onSortChanged}
-              onColumnResized={onColumnChanged}
-              onColumnMoved={onColumnChanged}
-              onColumnVisible={onColumnChanged}
-              onColumnPinned={onColumnChanged}
-              onBodyScroll={onBodyScroll}
-              onCellClicked={(params) => {
-                const colId = params.column?.getColId();
-                if (colId === 'actions') return;
-                if (onRowClick && params.data) {
-                  onRowClick(params.data);
-                }
-              }}
-              getRowId={effectiveGetRowId}
-              rowSelection={rowSelectionConfig}
-            />
+            <GridErrorBoundary>
+              <AgGridReact<TData>
+                rowData={rowData || []}
+                columnDefs={effectiveColDefs}
+                defaultColDef={defaultGridColDef}
+                gridOptions={mergedGridOptions}
+                rowHeight={rowHeight}
+                components={components}
+                pagination={!disablePagination}
+                paginationAutoPageSize={false}
+                paginationPageSize={effectivePageSize || defaultPageSize || 25}
+                paginationPageSizeSelector={[10, 20, 25, 50, 100]}
+                suppressPaginationPanel={true}
+                selectionColumnDef={effectiveSelectionColumnDef}
+                onGridReady={onGridReady}
+                onPaginationChanged={onPaginationChanged}
+                onSelectionChanged={onSelectionChanged}
+                onFilterChanged={onFilterChanged}
+                onSortChanged={onSortChanged}
+                onColumnResized={onColumnChanged}
+                onColumnMoved={onColumnChanged}
+                onColumnVisible={onColumnChanged}
+                onColumnPinned={onColumnChanged}
+                onBodyScroll={onBodyScroll}
+                onCellClicked={(params) => {
+                  const colId = params.column?.getColId();
+                  if (colId === 'actions') return;
+                  if (onRowClick && params.data) {
+                    onRowClick(params.data);
+                  }
+                }}
+                getRowId={effectiveGetRowId}
+                rowSelection={rowSelectionConfig}
+              />
+            </GridErrorBoundary>
           </div>
         )}
       </div>
@@ -715,4 +717,42 @@ function AdminDataGridToolbarBridge(props: AdminDataGridToolbarProps) {
   const snapshot = useCollapsibleWorkspaceSnapshot();
   const compact = props.compactOverride ?? snapshot?.isCompact ?? false;
   return <AdminDataGridToolbar {...props} compact={compact} />;
+}
+
+interface GridErrorBoundaryState {
+  hasError: boolean;
+}
+
+class GridErrorBoundary extends Component<{ children: React.ReactNode }, GridErrorBoundaryState> {
+  state: GridErrorBoundaryState = { hasError: false };
+
+  static getDerivedStateFromError(): GridErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error) {
+    console.error('[AdminDataGrid] Grid render error:', error);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex flex-col items-center justify-center h-full min-h-[240px] p-6 text-center bg-admin-surface">
+          <p className="text-sm font-semibold text-admin-foreground">Unable to display table</p>
+          <p className="text-xs text-admin-muted mt-1">
+            Something went wrong while rendering this view.
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-4"
+            onClick={() => this.setState({ hasError: false })}
+          >
+            Try again
+          </Button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
 }
