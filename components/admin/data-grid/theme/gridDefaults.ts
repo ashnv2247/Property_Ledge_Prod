@@ -12,7 +12,7 @@ export const defaultGridColDef: ColDef = {
   suppressMovable: false,
   minWidth: 120,
   headerClass: 'font-semibold text-body-sm tracking-wider',
-  tooltipValueGetter: (params) => {
+  tooltip: (params) => {
     if (params.valueFormatted) return params.valueFormatted;
     if (typeof params.value === 'string' || typeof params.value === 'number') {
       return String(params.value);

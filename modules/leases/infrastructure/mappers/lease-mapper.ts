@@ -14,7 +14,7 @@ export function mapLeaseRowToDomain(row: LeaseRow, tenants: LeaseTenantAssignmen
   return {
     id: row.id,
     propertyId: row.property_id,
-    unitId: row.unit_id,
+    unitId: row.unit_id ?? null,
     status: row.status,
     startDate: row.start_date,
     endDate: row.end_date,
@@ -34,7 +34,6 @@ export function mapLeaseRowToDomain(row: LeaseRow, tenants: LeaseTenantAssignmen
 export function mapCreateLeaseDataToRow(data: CreateLeaseData, createdBy: string): LeaseInsert {
   return {
     property_id: data.propertyId,
-    unit_id: data.unitId || null,
     start_date: data.startDate,
     end_date: data.endDate || null,
     rent_amount: data.rentAmount,
@@ -50,7 +49,6 @@ export function mapCreateLeaseDataToRow(data: CreateLeaseData, createdBy: string
 
 export function mapUpdateLeaseDataToRow(data: UpdateLeaseData): LeaseUpdate {
   const row: LeaseUpdate = {};
-  if (data.unitId !== undefined) row.unit_id = data.unitId;
   if (data.startDate !== undefined) row.start_date = data.startDate;
   if (data.endDate !== undefined) row.end_date = data.endDate;
   if (data.rentAmount !== undefined) row.rent_amount = data.rentAmount;

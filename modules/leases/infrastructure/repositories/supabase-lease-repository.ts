@@ -291,7 +291,6 @@ export class SupabaseLeaseRepository implements LeaseRepository {
       // 3. Create the new lease record
       const newLeaseInsert = {
         property_id: data.propertyId,
-        unit_id: data.unitId || null,
         start_date: data.startDate,
         end_date: data.endDate || null,
         rent_amount: data.rentAmount,

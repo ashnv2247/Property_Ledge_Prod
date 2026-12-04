@@ -415,13 +415,12 @@ export function MonthlyBreakdownAgGrid({
             '--ag-row-height': '46px',
             '--ag-border-color': '#E2E8F0',
             '--ag-row-border-color': '#F1F5F9',
-            '--ag-cell-horizontal-border': 'solid 1px #F1F5F9',
+            '--ag-column-border': '1px solid #F1F5F9',
             '--ag-header-background-color': '#FAFBFB',
             '--ag-row-hover-color': '#F8FAFB',
             '--ag-font-family': 'inherit',
-            '--ag-header-column-separator-display': 'block',
-            '--ag-header-column-separator-color': '#CBD5E1',
-            '--ag-header-column-separator-height': '55%',
+            '--ag-header-column-border': '1px solid #CBD5E1',
+            '--ag-header-column-border-height': '55%',
           } as React.CSSProperties}
         >
           <AgGridReact

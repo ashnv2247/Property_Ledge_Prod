@@ -51,13 +51,12 @@ export async function loadFormContext(
   if (params.leaseId) {
     const { data: lease } = await supabase
       .from('leases')
-      .select('property_id, unit_id')
+      .select('property_id')
       .eq('id', params.leaseId)
       .single();
-    const leaseRow = lease as { property_id?: string; unit_id?: string | null } | null;
+    const leaseRow = lease as { property_id?: string } | null;
     if (leaseRow) {
       if (!ctx.propertyId) ctx.propertyId = leaseRow.property_id;
-      if (!ctx.unitId && leaseRow.unit_id) ctx.unitId = leaseRow.unit_id;
     }
   }
 
